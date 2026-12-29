@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: launcher-net:; font-src 'self' data: launcher-net:; media-src 'self' launcher-media: launcher-net:; connect-src launcher-net:">
+  <title>Radon</title>
+  <link rel="stylesheet" href="theme-web.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="views.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <!-- While the launcher logs in -->
+  <section id="screen-start">
+    <div class="brand"><span class="brand-logo" aria-hidden="true"></span><span class="brand-name">Radon</span></div>
+    <div class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p id="start-status" role="status"></p>
+    <p id="start-foot"></p>
+  </section>
+
+  <!-- Log in, the second step, sign up (signin.js) -->
+  <section class="hidden" id="screen-account">
+    <div class="brand"><span class="brand-logo" aria-hidden="true"></span><span class="brand-name">Radon</span></div>
+    <div id="account-root"></div>
+  </section>
+
+  <!-- The pages (core.js) -->
+  <div class="hidden" id="shell">
+    <header class="rbx-header" id="header">
+      <div class="header-row">
+        <button type="button" class="header-icon header-back" id="header-back" title="Back" aria-label="Back" data-icon="prev" disabled></button>
+        <a class="brand" id="brand" role="link" tabindex="0" aria-label="Home"><span class="brand-logo" aria-hidden="true"></span><span class="brand-name">Radon</span></a>
+        <nav class="header-nav" aria-label="Pages">
+          <a data-page="games" role="link" tabindex="0">Games</a>
+          <a data-page="catalog" role="link" tabindex="0">Catalog</a>
+          <a data-site="/develop" role="link" tabindex="0">Develop</a>
+        </nav>
+        <form class="header-search" id="header-search" role="search">
+          <input type="search" id="search-box" placeholder="Search" aria-label="Search" maxlength="50" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-menu">
+          <button type="submit" aria-label="Search" tabindex="-1" data-icon="search"></button>
+          <ul class="search-menu hidden" id="search-menu" role="listbox"></ul>
+        </form>
+        <div class="header-right">
+          <button type="button" class="update-pill hidden" id="update-pill"></button>
+          <div class="header-account" id="header-account"></div>
+        </div>
+      </div>
+    </header>
+    <nav class="left-col" id="left-col" aria-label="My pages"></nav>
+    <div id="pages">
+      <div class="page-row">
+        <main class="container-main hidden" id="page-home"></main>
+        <main class="container-main hidden" id="page-games"></main>
+        <main class="container-main hidden" id="page-game"></main>
+        <main class="container-main hidden" id="page-catalog"></main>
+        <main class="container-main hidden" id="page-item"></main>
+        <main class="container-main hidden" id="page-inventory"></main>
+        <main class="container-main hidden" id="page-friends"></main>
+        <main class="container-main hidden" id="page-profile"></main>
+        <main class="container-main hidden" id="page-messages"></main>
+        <main class="container-main hidden" id="page-avatar"></main>
+        <main class="container-main hidden" id="page-trade"></main>
+        <main class="container-main hidden" id="page-groups"></main>
+        <main class="container-main hidden" id="page-group"></main>
+        <main class="container-main hidden" id="page-robux"></main>
+        <main class="container-main hidden" id="page-settings"></main>
+        <aside id="page-side"></aside>
+      </div>
+    </div>
+    <div id="tasks"></div>
+    <div class="hidden" id="chat-dock"></div>
+  </div>
+
+  <!-- A ban, over everything (moderation.js) -->
+  <section class="hidden" id="ban"></section>
+
+  <div class="feedback bad" id="feedback" role="status" aria-live="polite"></div>
+
+  <!-- From Play until the game's own window takes over (games.js) -->
+  <section class="hidden" id="loading-screen" role="dialog" aria-label="Loading the game">
+    <div id="loading-cover"></div>
+    <h1 id="loading-name"></h1>
+    <p id="loading-by"></p>
+    <div class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p id="loading-status" role="status"></p>
+    <progress class="hidden" id="loading-bar" max="1"></progress>
+    <div class="button-row">
+      <button type="button" class="btn btn-secondary" id="loading-cancel">Cancel</button>
+      <button type="button" class="btn btn-secondary hidden" id="loading-log">Open Launcher Log</button>
+    </div>
+  </section>
+
+  <audio id="music" preload="auto"></audio>
+  <script src="vendor/three.min.js"></script>
+  <script src="avatar3d.js"></script>
+  <script src="ui.js"></script>
+  <script src="core.js"></script>
+  <script src="games.js"></script>
+  <script src="people.js"></script>
+  <script src="catalog.js"></script>
+  <script src="chat.js"></script>
+  <script src="messages.js"></script>
+  <script src="groups.js"></script>
+  <script src="trades.js"></script>
+  <script src="money.js"></script>
+  <script src="avatareditor.js"></script>
+  <script src="themepack.js"></script>
+  <script src="settings.js"></script>
+  <script src="themes.js"></script>
+  <script src="graphics.js"></script>
+  <script src="music.js"></script>
+  <script src="system.js"></script>
+  <script src="moderation.js"></script>
+  <script src="signin.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

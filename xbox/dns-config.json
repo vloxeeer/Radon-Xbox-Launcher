@@ -1,0 +1,30 @@
+{
+  "target_ip": "127.0.0.1",
+  "listen": "0.0.0.0",
+  "port": 53,
+  "upstream": ["8.8.8.8", "1.1.1.1"],
+  "redirect_exact": [
+    "roblox.com",
+    "www.roblox.com",
+    "api.roblox.com",
+    "auth.roblox.com",
+    "users.roblox.com",
+    "assetgame.roblox.com",
+    "games.roblox.com",
+    "gamepersistence.roblox.com",
+    "accountsettings.roblox.com",
+    "economy.roblox.com",
+    "chat.roblox.com",
+    "presence.roblox.com",
+    "notifications.roblox.com",
+    "develop.roblox.com",
+    "setup.rbxcdn.com",
+    "rbxcdn.com"
+  ],
+  "redirect_suffixes": [
+    "roblox.com",
+    "robloxlabs.com",
+    "rbxcdn.com"
+  ],
+  "ttl": 60
+}

@@ -1,0 +1,424 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Start Page</title>
+  <link rel="stylesheet" href="/studio/studio.css">
+</head>
+<body>
+  <div class="head">
+    <div class="mark"><b>Radon</b>Studio</div>
+    <span class="server" id="server-line"></span>
+    <div class="who" id="who" style="display:none">Logged in as <span id="who-name"></span><button class="btn" id="logout" type="button">Logout</button></div>
+  </div>
+  <div class="notice" id="not-studio" style="display:none">Open this page from Roblox Studio to edit games.</div>
+
+  <div class="side" id="side">
+    <div id="go" style="display:none">
+      <a class="go" data-page="new">New Project</a><a class="go" data-page="games">Games</a><a class="go" data-page="mine">My Projects</a>
+    </div>
+    <div class="recent" id="recent" style="display:none"><b>Recent Files</b></div>
+  </div>
+
+  <div class="main">
+    <form class="login" id="login-form" autocomplete="off" style="display:none">
+      <h2>Log in</h2>
+      <p>A new name makes a new account.</p>
+      <label for="login-name">Username</label>
+      <input type="text" id="login-name" maxlength="20" spellcheck="false">
+      <label for="login-password">Password</label>
+      <input type="password" id="login-password" maxlength="200">
+      <button type="submit" class="btn" id="login-go">Log In</button>
+      <span class="status" id="login-status"></span>
+    </form>
+
+    <div id="page-new" style="display:none">
+      <h2>Game templates</h2>
+      <div class="links" id="types"><a data-type="all">All</a><a data-type="generic">Generic</a><a data-type="theme">Theme</a><a data-type="gameplay">Gameplay</a></div>
+      <div class="tiles clear" id="templates"></div>
+    </div>
+
+    <div id="page-games" style="display:none">
+      <div class="tools">
+        <input type="text" id="search" placeholder="Search" spellcheck="false"><select id="sort">
+          <option value="recent">Newest</option>
+          <option value="name">Name</option>
+          <option value="players">Players</option>
+        </select>
+      </div>
+      <h2 id="games-title"></h2>
+      <div class="links" id="scopes"><a data-scope="shared">Shared with me<span class="n" id="n-shared"></span></a><a data-scope="all" id="scope-all" style="display:none">All games<span class="n" id="n-all"></span></a></div>
+      <div class="rows" id="rows"></div>
+    </div>
+  </div>
+
+  <script src="/studio/studio.js"></script>
+  <script>
+  (function () {
+    var $ = Studio.$, make = Studio.make;
+    var me = null;
+    var games = [];
+    var templates = [];
+    var page = 'new';        // new, games, mine
+    var type = 'all';        // which templates
+    var scope = 'shared';    // which games on "Games"
+    var sort = 'recent';
+    var editing = null;      // the game in the editors dialog
+    var toastTimer = null;
+
+    function remember(name, value) { try { window.localStorage.setItem('studio-' + name, value); } catch (e) { /* storage off */ } }
+    function recall(name) { try { return window.localStorage.getItem('studio-' + name) || ''; } catch (e) { return ''; } }
+
+    // Players reach the server through their launcher as "localhost": say nothing then.
+    var host = location.host.replace(/\.$/, '').replace(/\.(:\d+)$/, '$1');
+    if (!/^localhost(:\d+)?$/i.test(host)) Studio.text($('server-line'), host);
+
+    function toast(message, bad, sticky) {
+      var el = $('toast');
+      if (!el) { el = make('div', 'toast'); el.id = 'toast'; document.body.appendChild(el); }
+      el.className = 'toast' + (bad ? ' bad' : '');
+      Studio.text(el, message);
+      Studio.show(el, true);
+      clearTimeout(toastTimer);
+      if (!sticky) toastTimer = setTimeout(function () { Studio.show(el, false); }, bad ? 7000 : 3500);
+    }
+
+    // what: { placeId } or { template }.
+    function open(what, name) {
+      if (!Studio.inStudio()) { toast('Open this page from Roblox Studio to edit games.', true); return; }
+      toast('Opening ' + name + '…', false, true);
+      Studio.api('POST', '/studio/api/open', what, function (error, data) {
+        if (error) { toast(error, true); return; }
+        window.external.StartGame(data.ticket || '', data.url || '', data.script);
+        toast(name + ' opens in a new window.');
+      });
+    }
+
+    // The picture, with the name on a plain tile while there is none.
+    function picture(tag, url, name) {
+      var el = make(tag, 'pic');
+      var letter = make('div', 'letter', name);
+      el.appendChild(letter);
+      if (url) {
+        var image = new Image();
+        image.onload = function () { el.style.backgroundImage = 'url(' + url + ')'; Studio.show(letter, false); };
+        image.src = url;
+      }
+      return el;
+    }
+
+    // --- recent files -------------------------------------------------------------------------
+    // Studio lists them in this page's address: &filepath=...&filename=... for each.
+
+    function recentFiles() {
+      var found = [], re = /[?&]filepath=([^&#]*)&filename=([^&#]*)/g, match;
+      while ((match = re.exec(location.href)) !== null) {
+        try { found.push({ path: decodeURIComponent(match[1]), name: decodeURIComponent(match[2]) }); } catch (e) { /* not an address */ }
+      }
+      return found;
+    }
+
+    function fillRecent() {
+      var files = recentFiles();
+      for (var i = 0; i < files.length; i++) {
+        (function (file) {
+          if (!file.name) return;
+          var link = make('a', '', file.name);
+          link.title = file.path;
+          link.onclick = function () { try { window.external.OpenRecentFile(file.path); } catch (e) { toast('Studio could not open ' + file.name + '.', true); } };
+          $('recent').appendChild(link);
+        }(files[i]));
+      }
+      Studio.show($('recent'), files.length > 0);
+    }
+
+    // --- templates ------------------------------------------------------------------------------
+
+    function renderTemplates() {
+      mark('types', 'data-type', type);
+      var box = $('templates');
+      box.innerHTML = '';
+      for (var i = 0; i < templates.length; i++) {
+        (function (template) {
+          if (type !== 'all' && template.type !== type) return;
+          var tile = make('a', 'tile');
+          tile.appendChild(picture('span', template.id ? '/studio/template/' + template.id + '.png' : '/studio/baseplate.png', template.name));
+          tile.appendChild(make('b', '', template.name));
+          tile.onclick = function () { open({ template: template.id }, template.name); };
+          box.appendChild(tile);
+        }(templates[i]));
+      }
+    }
+
+    // --- games ------------------------------------------------------------------------------------
+
+    var SHADES = ['#3d6f9e', '#4f7f5c', '#8a5a8f', '#9a6a3a', '#3f7f86', '#7a4f4f', '#5d5f9a', '#6b7a3d'];
+
+    function about(game) {
+      var parts = [];
+      if (game.role !== 'owner') parts.push(game.owner ? 'By ' + game.owner : 'No owner');
+      // updatedAt also moves when the name or editors change: "Updated", not "Edited".
+      var updated = Studio.timeAgo(game.updatedAt);
+      if (updated) parts.push('Updated ' + updated);
+      if (game.teamCreate) parts.push('Team Create');
+      return parts.join(' · ');
+    }
+
+    function row(game) {
+      var el = make('div', 'row clear');
+      var edit = function () { open({ placeId: game.placeId }, game.name); };
+      var pic = picture('a', game.thumbnail ? '/api/thumbnails/' + game.placeId + '?v=' + Number(game.thumbnail) : '', (game.name.replace(/[^A-Za-z0-9]/g, '').charAt(0) || '?').toUpperCase());
+      if (!game.thumbnail) pic.style.backgroundColor = SHADES[game.placeId % SHADES.length];
+      pic.onclick = edit;
+      el.appendChild(pic);
+      var act = make('div', 'act');
+      if (game.isOwner || (me && me.admin && game.owner)) {
+        var people = make('button', 'btn', 'Editors');
+        people.type = 'button';
+        people.onclick = function () { openEditors(game); };
+        act.appendChild(people);
+      }
+      var go = make('button', 'btn edit', 'Edit');
+      go.type = 'button';
+      go.onclick = edit;
+      act.appendChild(go);
+      el.appendChild(act);
+      var text = make('div', 'text');
+      var name = make('a', '', game.name);
+      name.title = 'Place ' + game.placeId;
+      name.onclick = edit;
+      text.appendChild(name);
+      var playing = game.online && game.running && game.players > 0;
+      text.appendChild(make('span', playing ? 'live' : '', playing ? game.players + ' playing' : !game.online ? 'Turned off by an admin' : game.access === 'private' ? 'Private' : 'Public'));
+      text.appendChild(make('span', '', about(game)));
+      el.appendChild(text);
+      return el;
+    }
+
+    function inScope(game, which) {
+      if (which === 'mine') return game.role === 'owner';
+      if (which === 'shared') return game.role === 'editor';
+      return true;
+    }
+
+    function count(which) {
+      var n = 0;
+      for (var i = 0; i < games.length; i++) if (inScope(games[i], which)) n++;
+      return n;
+    }
+
+    function sorted(list) {
+      return list.sort(function (a, b) {
+        if (sort === 'name') return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0;
+        if (sort === 'players' && b.players !== a.players) return b.players - a.players;
+        return (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0);
+      });
+    }
+
+    function renderGames() {
+      var which = page === 'mine' ? 'mine' : scope;
+      Studio.text($('games-title'), page === 'mine' ? 'My projects' : 'Games');
+      Studio.show($('scopes'), page === 'games');
+      $('rows').style.marginTop = page === 'games' ? '' : '18px';
+      mark('scopes', 'data-scope', scope);
+      Studio.text($('n-shared'), String(count('shared')));
+      Studio.text($('n-all'), String(count('all')));
+
+      var query = $('search').value.replace(/^\s+|\s+$/g, '');
+      var needle = query.toLowerCase();
+      var shown = [];
+      for (var i = 0; i < games.length; i++) {
+        var game = games[i];
+        if (!inScope(game, which)) continue;
+        if (needle && (game.name + ' ' + game.placeId + ' ' + (game.owner || '')).toLowerCase().indexOf(needle) < 0) continue;
+        shown.push(game);
+      }
+      sorted(shown);
+      var rows = $('rows');
+      rows.innerHTML = '';
+      for (var k = 0; k < shown.length; k++) rows.appendChild(row(shown[k]));
+      if (!shown.length) {
+        rows.appendChild(make('div', 'none', query ? 'No games match “' + query + '”.' : which === 'mine' ? 'No games yet. Pick a template under New Project, then publish it.'
+          : which === 'shared' ? 'Games show up here when their owner makes you an editor.' : 'No games on this server.'));
+      }
+    }
+
+    // quiet: a refresh of a list that is already there.
+    function loadGames(quiet) {
+      Studio.api('GET', '/studio/api/games' + (me && me.admin ? '?scope=all' : ''), null, function (error, data) {
+        if (error) { if (!quiet) toast(error, true); return; }
+        if (!me || (quiet && editing)) return;
+        // Rows built anew would swallow the click that brought the focus here.
+        if (quiet && JSON.stringify(data.games || []) === JSON.stringify(games)) return;
+        games = data.games || [];
+        if (page !== 'new') renderGames();
+      });
+    }
+
+    // --- pages ------------------------------------------------------------------------------------
+
+    function mark(id, attribute, value) {
+      var links = $(id).getElementsByTagName('a');
+      for (var i = 0; i < links.length; i++) links[i].className = links[i].className.replace(/ ?\bon\b/, '') + (links[i].getAttribute(attribute) === value ? ' on' : '');
+    }
+
+    function show(which) {
+      page = which;
+      remember('page', page);
+      mark('go', 'data-page', page);
+      Studio.show($('page-new'), page === 'new');
+      Studio.show($('page-games'), page !== 'new');
+      if (page !== 'new') renderGames();
+    }
+
+    function onLinks(id, attribute, pick) {
+      var links = $(id).getElementsByTagName('a');
+      for (var i = 0; i < links.length; i++) links[i].onclick = function () { pick(this.getAttribute(attribute)); };
+    }
+
+    // --- who may edit -----------------------------------------------------------------------------
+
+    function closeEditors() {
+      editing = null;
+      var box = $('editors');
+      if (box) box.parentNode.removeChild(box);
+    }
+
+    function saveEditors(game, names, done) {
+      var state = $('editors-status');
+      Studio.status(state, 'Saving…');
+      Studio.api('POST', '/studio/api/editors', { placeId: game.placeId, editors: names }, function (error, data) {
+        if (error) { Studio.status(state, error, 'bad'); return; }
+        game.editors = data.editors;
+        Studio.status(state, 'Saved', 'good');
+        fillPeople(game);
+        if (done) done();
+      });
+    }
+
+    function fillPeople(game) {
+      var list = $('editors-list');
+      list.innerHTML = '';
+      if (!game.editors.length) list.appendChild(make('div', 'person', 'Nobody yet'));
+      for (var i = 0; i < game.editors.length; i++) {
+        (function (name) {
+          var person = make('div', 'person', name);
+          var remove = make('a', '', 'Remove');
+          remove.onclick = function () {
+            var names = [];
+            for (var j = 0; j < game.editors.length; j++) if (game.editors[j] !== name) names.push(game.editors[j]);
+            saveEditors(game, names);
+          };
+          person.appendChild(remove);
+          list.appendChild(person);
+        }(game.editors[i]));
+      }
+    }
+
+    function openEditors(game) {
+      closeEditors();
+      editing = game;
+      var box = make('div');
+      box.id = 'editors';
+      var scrim = make('div', 'scrim');
+      scrim.onclick = closeEditors;
+      box.appendChild(scrim);
+      var dialog = make('div', 'dialog');
+      dialog.appendChild(make('h3', '', 'Editors of ' + game.name));
+      var inside = make('div', 'in');
+      var list = make('div');
+      list.id = 'editors-list';
+      inside.appendChild(list);
+      var form = make('form', 'add');
+      var input = make('input');
+      input.type = 'text';
+      input.maxLength = 20;
+      input.placeholder = 'Username';
+      input.setAttribute('spellcheck', 'false');
+      var add = make('button', 'btn', 'Add');
+      add.type = 'submit';
+      form.appendChild(input);
+      form.appendChild(add);
+      form.onsubmit = function (event) {
+        event.preventDefault();
+        var name = input.value.replace(/^\s+|\s+$/g, '');
+        if (!name) return;
+        saveEditors(game, game.editors.concat([name]), function () { input.value = ''; });
+      };
+      inside.appendChild(form);
+      var state = make('span', 'status');
+      state.id = 'editors-status';
+      inside.appendChild(state);
+      var foot = make('div', 'foot');
+      var done = make('button', 'btn', 'Close');
+      done.type = 'button';
+      done.onclick = closeEditors;
+      foot.appendChild(done);
+      inside.appendChild(foot);
+      dialog.appendChild(inside);
+      box.appendChild(dialog);
+      document.body.appendChild(box);
+      fillPeople(game);
+      input.focus();
+    }
+
+    // --- log in and out -----------------------------------------------------------------------------
+
+    function loggedIn(account) {
+      me = account;
+      Studio.text($('who-name'), account.name);
+      Studio.show($('scope-all'), Boolean(account.admin));
+      Studio.show($('who'), true);
+      Studio.show($('go'), true);
+      Studio.show($('login-form'), false);
+      scope = recall('scope') === 'all' && account.admin ? 'all' : 'shared';
+      show(/^(games|mine)$/.test(recall('page')) ? recall('page') : 'new');
+      loadGames();
+      if (!templates.length) {
+        Studio.api('GET', '/studio/api/templates', null, function (error, data) {
+          if (error) { toast(error, true); return; }
+          templates = data.templates || [];
+          renderTemplates();
+        });
+      }
+    }
+
+    function loggedOut() {
+      me = null;
+      games = [];
+      closeEditors();
+      Studio.show($('who'), false);
+      Studio.show($('go'), false);
+      Studio.show($('page-new'), false);
+      Studio.show($('page-games'), false);
+      Studio.show($('login-form'), true);
+      $('login-name').focus();
+    }
+
+    onLinks('go', 'data-page', function (which) { show(which); refresh(); });
+    onLinks('types', 'data-type', function (value) { type = value; renderTemplates(); });
+    onLinks('scopes', 'data-scope', function (value) { scope = value; remember('scope', scope); renderGames(); });
+    $('search').oninput = renderGames;
+    sort = recall('sort') || 'recent';
+    $('sort').value = sort;
+    $('sort').onchange = function () { sort = $('sort').value; remember('sort', sort); renderGames(); };
+    $('logout').onclick = function () { Studio.logout(loggedOut); };
+    document.onkeydown = function (event) {
+      if ((event.keyCode || event.which) === 27 && editing) closeEditors();
+    };
+
+    fillRecent();
+    Studio.loginForm(loggedIn);
+    Studio.show($('not-studio'), !Studio.inStudio());
+    Studio.api('GET', '/studio/api/me', null, function (error, data) {
+      if (!error && data.account) loggedIn(data.account);
+      else loggedOut();
+    });
+    // Players come and go, and games get published in Studio's other windows.
+    function refresh() { if (me && !editing && page !== 'new') loadGames(true); }
+    setInterval(refresh, 30000);
+    window.onfocus = refresh;
+  }());
+  </script>
+</body>
+</html>
